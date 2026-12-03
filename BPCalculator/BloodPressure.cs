@@ -1,19 +1,18 @@
-﻿using System;
+﻿using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
-using System.Diagnostics;
 
 namespace BPCalculator
 {
     // BP categories
     public enum BPCategory
     {
-        [Display(Name="Low Blood Pressure")] Low,
-        [Display(Name="Ideal Blood Pressure")]  Ideal,
-        [Display(Name="Pre-High Blood Pressure")] PreHigh,
-        [Display(Name ="High Blood Pressure")]  High
-    };
+        [Display(Name = "Low Blood Pressure")] Low,
+        [Display(Name = "Ideal Blood Pressure")] Ideal,
+        [Display(Name = "Pre-High Blood Pressure")] PreHigh,
+        [Display(Name = "High Blood Pressure")] High
+    }
 
-    public class BloodPressure
+    public class BloodPressure : IValidatableObject
     {
         public const int SystolicMin = 70;
         public const int SystolicMax = 190;
@@ -21,19 +20,38 @@ namespace BPCalculator
         public const int DiastolicMax = 100;
 
         [Range(SystolicMin, SystolicMax, ErrorMessage = "Invalid Systolic Value")]
-        public int Systolic { get; set; }                       // mmHG
+        public int Systolic { get; set; }
 
         [Range(DiastolicMin, DiastolicMax, ErrorMessage = "Invalid Diastolic Value")]
-        public int Diastolic { get; set; }                      // mmHG
+        public int Diastolic { get; set; }
 
-        // calculate BP category
+        // Calculate BP category
         public BPCategory Category
         {
             get
             {
-                // implement as part of project
-                //throw new NotImplementedException("not implemented yet");
-                return new BPCategory();                       // replace this
+                if (Systolic >= 140 || Diastolic >= 90)
+                    return BPCategory.High;
+
+                if (Systolic >= 120 || Diastolic >= 80)
+                    return BPCategory.PreHigh;
+
+                if (Systolic >= 90 || Diastolic >= 60)
+                    return BPCategory.Ideal;
+
+                return BPCategory.Low;
+            }
+        }
+
+        // Validate the relationship between pressure values
+        public IEnumerable<ValidationResult> Validate(
+            ValidationContext validationContext)
+        {
+            if (Systolic <= Diastolic)
+            {
+                yield return new ValidationResult(
+                    "Systolic pressure must be greater than diastolic pressure.",
+                    new[] { nameof(Systolic), nameof(Diastolic) });
             }
         }
     }

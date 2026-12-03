@@ -1,29 +1,26 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
-// page model
-
 namespace BPCalculator.Pages
 {
     public class BloodPressureModel : PageModel
     {
-        [BindProperty]                              // bound on POST
+        [BindProperty]
         public BloodPressure BP { get; set; }
 
-        // setup initial data
+        // Set initial blood pressure values
         public void OnGet()
         {
-            BP = new BloodPressure() { Systolic = 100, Diastolic = 60 };
+            BP = new BloodPressure
+            {
+                Systolic = 100,
+                Diastolic = 60
+            };
         }
 
-        // POST, validate
+        // Process submitted blood pressure values
         public IActionResult OnPost()
         {
-            // extra validation
-            if (!(BP.Systolic > BP.Diastolic))
-            {
-                ModelState.AddModelError("", "Systolic must be greater than Diastolic");
-            }
             return Page();
         }
     }
