@@ -20,10 +20,10 @@ jobs:
 
     steps:
       - name: Checkout source code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '9.0.x'
 
@@ -58,25 +58,14 @@ jobs:
           dotnet tool run reportgenerator \
             "-reports:TestResults/UnitCoverage/**/coverage.cobertura.xml" \
             "-targetdir:CoverageReport" \
-            "-reporttypes:Html;TextSummary"
+            "-reporttypes:Html;TextSummary;Cobertura"
 
       - name: Enforce minimum 80 percent line coverage
         run: |
           python3 - <<'PY'
-          import glob
           import xml.etree.ElementTree as ET
 
-          reports = glob.glob(
-              "TestResults/UnitCoverage/**/coverage.cobertura.xml",
-              recursive=True
-          )
-
-          if len(reports) != 1:
-              raise SystemExit(
-                  f"Expected one coverage report, found {len(reports)}"
-              )
-
-          root = ET.parse(reports[0]).getroot()
+          root = ET.parse("CoverageReport/Cobertura.xml").getroot()
 
           covered = int(root.attrib["lines-covered"])
           total = int(root.attrib["lines-valid"])
@@ -86,6 +75,8 @@ jobs:
 
           coverage = covered / total * 100
 
+          print(f"Covered lines: {covered}")
+          print(f"Coverable lines: {total}")
           print(f"Unit line coverage: {coverage:.2f}%")
 
           if coverage < 80:
