@@ -1,0 +1,109 @@
+name: Continuous Integration
+
+on:
+  push:
+    branches:
+      - master
+      - 'feature/**'
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: Build, Test and Coverage
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore BPCalculator.sln
+
+      - name: Build application
+        run: dotnet build BPCalculator.sln --no-restore
+
+      - name: Run all automated tests
+        run: |
+          dotnet test BPCalculator.sln \
+            --no-build \
+            --logger "trx;LogFileName=all-tests.trx" \
+            --results-directory TestResults/AllTests
+
+      - name: Run strict unit tests with coverage
+        run: |
+          dotnet test BPCalculator.sln \
+            --no-build \
+            --settings unit-coverage.runsettings \
+            --filter 'FullyQualifiedName~BloodPressureTests|FullyQualifiedName~BloodPressureModelTests|FullyQualifiedName~ErrorModelTests|FullyQualifiedName~PrivacyModelTests|FullyQualifiedName~ProgramTests|FullyQualifiedName~RazorViewTests|FullyQualifiedName~Constructor_StoresConfiguration|FullyQualifiedName~ConfigureServices_RegistersRazorPages|FullyQualifiedName~MiddlewareUnitTests|FullyQualifiedName~PulsePressureTests|FullyQualifiedName~TelemetryTests' \
+            --collect:"XPlat Code Coverage" \
+            --logger "trx;LogFileName=unit-tests.trx" \
+            --results-directory TestResults/UnitCoverage
+
+      - name: Restore reporting tool
+        run: dotnet tool restore
+
+      - name: Generate coverage report
+        run: |
+          dotnet tool run reportgenerator \
+            "-reports:TestResults/UnitCoverage/**/coverage.cobertura.xml" \
+            "-targetdir:CoverageReport" \
+            "-reporttypes:Html;TextSummary"
+
+      - name: Enforce minimum 80 percent line coverage
+        run: |
+          python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+
+          reports = glob.glob(
+              "TestResults/UnitCoverage/**/coverage.cobertura.xml",
+              recursive=True
+          )
+
+          if len(reports) != 1:
+              raise SystemExit(
+                  f"Expected one coverage report, found {len(reports)}"
+              )
+
+          root = ET.parse(reports[0]).getroot()
+
+          covered = int(root.attrib["lines-covered"])
+          total = int(root.attrib["lines-valid"])
+
+          if total == 0:
+              raise SystemExit("No coverable lines found")
+
+          coverage = covered / total * 100
+
+          print(f"Unit line coverage: {coverage:.2f}%")
+
+          if coverage < 80:
+              raise SystemExit("Coverage is below 80%")
+
+          print("Coverage gate passed")
+          PY
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: automated-test-results
+          path: TestResults/
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-coverage-report
+          path: CoverageReport/
