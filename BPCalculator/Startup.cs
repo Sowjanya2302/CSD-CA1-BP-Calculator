@@ -1,7 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
@@ -10,43 +7,82 @@ using Microsoft.Extensions.Hosting;
 
 namespace BPCalculator
 {
+    public interface IMiddlewareConfiguration
+    {
+        void DeveloperExceptionPage(IApplicationBuilder app);
+        void ExceptionHandler(IApplicationBuilder app);
+        void StaticFiles(IApplicationBuilder app);
+        void Routing(IApplicationBuilder app);
+        void Authorization(IApplicationBuilder app);
+        void Endpoints(IApplicationBuilder app);
+    }
+
+    public class MiddlewareConfiguration : IMiddlewareConfiguration
+    {
+        public void DeveloperExceptionPage(IApplicationBuilder app)
+            => app.UseDeveloperExceptionPage();
+
+        public void ExceptionHandler(IApplicationBuilder app)
+            => app.UseExceptionHandler("/Error");
+
+        public void StaticFiles(IApplicationBuilder app)
+            => app.UseStaticFiles();
+
+        public void Routing(IApplicationBuilder app)
+            => app.UseRouting();
+
+        public void Authorization(IApplicationBuilder app)
+            => app.UseAuthorization();
+
+        public void Endpoints(IApplicationBuilder app)
+            => app.UseEndpoints(endpoints => endpoints.MapRazorPages());
+    }
+
     public class Startup
     {
-        public Startup(IConfiguration configuration)
+        private readonly IMiddlewareConfiguration _middleware;
+
+        [ActivatorUtilitiesConstructor]
+public Startup(IConfiguration configuration)
+    : this(configuration, new MiddlewareConfiguration())
+{
+}
+
+        public Startup(
+            IConfiguration configuration,
+            IMiddlewareConfiguration middleware)
         {
             Configuration = configuration;
+            _middleware = middleware;
         }
 
         public IConfiguration Configuration { get; }
 
-        // This method gets called by the runtime. Use this method to add services to the container.
         public void ConfigureServices(IServiceCollection services)
         {
             services.AddRazorPages();
         }
 
-        // This method gets called by the runtime. Use this method to configure the HTTP request pipeline.
-        public void Configure(IApplicationBuilder app, IWebHostEnvironment env)
+        public void Configure(
+            IApplicationBuilder app,
+            IWebHostEnvironment env)
         {
             if (env.IsDevelopment())
             {
-                app.UseDeveloperExceptionPage();
+                _middleware.DeveloperExceptionPage(app);
             }
             else
             {
-                app.UseExceptionHandler("/Error");
+                _middleware.ExceptionHandler(app);
             }
 
-            app.UseStaticFiles();
+            _middleware.StaticFiles(app);
 
-            app.UseRouting();
+            _middleware.Routing(app);
 
-            app.UseAuthorization();
+            _middleware.Authorization(app);
 
-            app.UseEndpoints(endpoints =>
-            {
-                endpoints.MapRazorPages();
-            });
+            _middleware.Endpoints(app);
         }
     }
 }
