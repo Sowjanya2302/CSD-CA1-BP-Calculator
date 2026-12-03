@@ -1,14 +1,22 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Extensions.Logging;
 
 namespace BPCalculator.Pages
 {
     public class BloodPressureModel : PageModel
     {
-        [BindProperty]
-        public BloodPressure BP { get; set; }
+        private readonly ILogger<BloodPressureModel> _logger;
 
-        // Set initial blood pressure values
+        public BloodPressureModel(
+            ILogger<BloodPressureModel> logger)
+        {
+            _logger = logger;
+        }
+
+        [BindProperty]
+        public BloodPressure BP { get; set; } = new();
+
         public void OnGet()
         {
             BP = new BloodPressure
@@ -18,9 +26,21 @@ namespace BPCalculator.Pages
             };
         }
 
-        // Process submitted blood pressure values
         public IActionResult OnPost()
         {
+            if (!ModelState.IsValid)
+            {
+                _logger.LogWarning(
+                    "Blood pressure submission rejected. " +
+                    "ValidationErrors: {ValidationErrors}",
+                    ModelState.ErrorCount);
+
+                return Page();
+            }
+
+            _logger.LogInformation(
+                "Blood pressure calculation completed successfully");
+
             return Page();
         }
     }

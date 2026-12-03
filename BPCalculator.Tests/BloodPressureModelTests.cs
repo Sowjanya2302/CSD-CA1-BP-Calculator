@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using BPCalculator.Pages;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Xunit;
@@ -10,7 +11,8 @@ namespace BPCalculator.Tests
         public void OnGet_SetsDefaultBloodPressure()
         {
             // Arrange
-            var model = new BloodPressureModel();
+            var model = new BloodPressureModel(
+    NullLogger<BloodPressureModel>.Instance);
 
             // Act
             model.OnGet();
@@ -25,8 +27,7 @@ namespace BPCalculator.Tests
         [Fact]
         public void OnPost_ReturnsPageResult()
         {
-            var model = new BloodPressureModel
-            {
+            var model = new BloodPressureModel(NullLogger<BloodPressureModel>.Instance){
                 BP = new BloodPressure
                 {
                     Systolic = 120,
@@ -42,8 +43,7 @@ namespace BPCalculator.Tests
         [Fact]
         public void OnPost_PreservesSubmittedValues()
         {
-            var model = new BloodPressureModel
-            {
+            var model = new BloodPressureModel(NullLogger<BloodPressureModel>.Instance){
                 BP = new BloodPressure
                 {
                     Systolic = 150,
