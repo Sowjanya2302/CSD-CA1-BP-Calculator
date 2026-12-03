@@ -35,7 +35,11 @@ namespace BPCalculator
             => app.UseAuthorization();
 
         public void Endpoints(IApplicationBuilder app)
-            => app.UseEndpoints(endpoints => endpoints.MapRazorPages());
+            => app.UseEndpoints(endpoints =>
+            {
+                endpoints.MapRazorPages();
+                endpoints.MapHealthChecks("/health");
+            });
     }
 
     public class Startup
@@ -43,10 +47,10 @@ namespace BPCalculator
         private readonly IMiddlewareConfiguration _middleware;
 
         [ActivatorUtilitiesConstructor]
-public Startup(IConfiguration configuration)
-    : this(configuration, new MiddlewareConfiguration())
-{
-}
+        public Startup(IConfiguration configuration)
+            : this(configuration, new MiddlewareConfiguration())
+        {
+        }
 
         public Startup(
             IConfiguration configuration,
@@ -61,6 +65,7 @@ public Startup(IConfiguration configuration)
         public void ConfigureServices(IServiceCollection services)
         {
             services.AddRazorPages();
+            services.AddHealthChecks();
         }
 
         public void Configure(
