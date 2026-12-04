@@ -96,6 +96,12 @@ jobs:
   staging:
     name: Deploy to Staging
     needs: publish
+
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'master' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     environment: Staging
     timeout-minutes: 15
@@ -191,6 +197,12 @@ jobs:
   staging-tests:
     name: Automated Staging Tests
     needs: staging
+
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'master' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -253,16 +265,16 @@ jobs:
       - name: Install Playwright
         working-directory: tests/e2e
         run: |
-          npm install --no-save @playwright/test@1.56.1
-          npx playwright install --with-deps chromium
+          npm install --no-save --ignore-scripts @playwright/test@1.56.1
+          ./node_modules/.bin/playwright install --with-deps chromium
 
       - name: Execute Playwright E2E tests
         working-directory: tests/e2e
         env:
           BASE_URL: http://127.0.0.1:8081
         run: |
-          npx playwright test \
-            --config=playwright.config.js
+          ./node_modules/.bin/playwright test \
+          --config=playwright.config.js
 
       - name: Upload Playwright report
         if: always()
@@ -320,6 +332,133 @@ jobs:
           if [ -S "$HOME/.ssh/staging-tunnel" ]; then
             ssh -S "$HOME/.ssh/staging-tunnel" \
               -O exit "$EC2_USER@$EC2_HOST" || true
+          fi
+
+          rm -f ~/.ssh/deploy_key ~/.ssh/known_hosts
+
+            production:
+      - name: Deploy to Production - Blue Green
+      needs:
+      - publish
+      - staging-tests
+
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'master' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+
+    runs-on: ubuntu-latest
+    environment: Production
+    timeout-minutes: 20
+
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - name: Checkout verified source code
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+          ping: ${{ secrets.EC2_TAILSCALE_IP }}
+
+      - name: Configure secure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.EC2_SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+          chmod 600 ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Transfer production and monitoring scripts
+        env:
+          EC2_USER: ${{ secrets.EC2_SSH_USER }}
+          EC2_HOST: ${{ secrets.EC2_TAILSCALE_IP }}
+        run: |
+          scp -i ~/.ssh/deploy_key \
+            -o StrictHostKeyChecking=yes \
+            scripts/deploy-production.sh \
+            scripts/rollback-production.sh \
+            monitoring/health-monitor.sh \
+            monitoring/bp-health-monitor.service \
+            monitoring/bp-health-monitor.timer \
+            "$EC2_USER@$EC2_HOST:/opt/bp-calculator/scripts/"
+
+      - name: Deploy approved release
+        env:
+          EC2_USER: ${{ secrets.EC2_SSH_USER }}
+          EC2_HOST: ${{ secrets.EC2_TAILSCALE_IP }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_REF: ${{ needs.publish.outputs.image }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | \
+            ssh -i ~/.ssh/deploy_key \
+              -o StrictHostKeyChecking=yes \
+              "$EC2_USER@$EC2_HOST" \
+              "docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin"
+
+          ssh -i ~/.ssh/deploy_key \
+            -o StrictHostKeyChecking=yes \
+            "$EC2_USER@$EC2_HOST" \
+            "bash /opt/bp-calculator/scripts/deploy-production.sh '$IMAGE_REF'"
+
+      - name: Enable continuous health monitoring
+        env:
+          EC2_USER: ${{ secrets.EC2_SSH_USER }}
+          EC2_HOST: ${{ secrets.EC2_TAILSCALE_IP }}
+        run: |
+          ssh -i ~/.ssh/deploy_key \
+            -o StrictHostKeyChecking=yes \
+            "$EC2_USER@$EC2_HOST" \
+            'sudo install -m 644 /opt/bp-calculator/scripts/bp-health-monitor.service /etc/systemd/system/bp-health-monitor.service &&
+             sudo install -m 644 /opt/bp-calculator/scripts/bp-health-monitor.timer /etc/systemd/system/bp-health-monitor.timer &&
+             sudo systemctl daemon-reload &&
+             sudo systemctl enable --now bp-health-monitor.timer &&
+             sudo systemctl start bp-health-monitor.service &&
+             systemctl is-active bp-health-monitor.timer'
+
+      - name: Verify production deployment
+        env:
+          EC2_USER: ${{ secrets.EC2_SSH_USER }}
+          EC2_HOST: ${{ secrets.EC2_TAILSCALE_IP }}
+        run: |
+          ssh -i ~/.ssh/deploy_key \
+            -o StrictHostKeyChecking=yes \
+            "$EC2_USER@$EC2_HOST" \
+            'curl --fail --silent http://127.0.0.1/health &&
+             echo &&
+             cat /opt/bp-calculator/production/active-colour &&
+             docker ps --filter name=bp- &&
+             sudo journalctl -u bp-health-monitor.service -n 10 --no-pager'
+
+      - name: Cleanup deployment credentials
+        if: always()
+        env:
+          EC2_USER: ${{ secrets.EC2_SSH_USER }}
+          EC2_HOST: ${{ secrets.EC2_TAILSCALE_IP }}
+        run: |
+          if [ -f ~/.ssh/deploy_key ]; then
+            ssh -i ~/.ssh/deploy_key \
+              -o StrictHostKeyChecking=yes \
+              -o ConnectTimeout=10 \
+              "$EC2_USER@$EC2_HOST" \
+              'docker logout ghcr.io' || true
           fi
 
           rm -f ~/.ssh/deploy_key ~/.ssh/known_hosts
