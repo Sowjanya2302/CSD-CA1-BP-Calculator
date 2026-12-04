@@ -295,7 +295,7 @@ jobs:
           docker logs bp-calculator
           exit 1
 
-            - name: Verify non-root container user
+      - name: Verify non-root container user
         run: |
           USER_ID=$(docker inspect \
             --format '{{.Config.User}}' bp-calculator)
@@ -326,7 +326,7 @@ jobs:
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
             -v "$PWD/ContainerSecurity:/reports" \
-            aquasec/trivy:latest image \
+            aquasec/trivy:0.77.0 image \
             --scanners vuln \
             --severity HIGH,CRITICAL \
             --format json \
@@ -334,7 +334,7 @@ jobs:
             --exit-code 1 \
             bp-calculator:${{ github.sha }}
 
-                  - name: Display container vulnerability findings
+      - name: Display container vulnerability findings
         if: always()
         run: |
           python3 - <<'PY'
