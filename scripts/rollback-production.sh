@@ -8,8 +8,8 @@ CONFIG="/etc/nginx/sites-available/bp-calculator"
 exec 9>"$BASE/deployment.lock"
 flock -x 9
 
-if [ ! -f "$BASE/previous-colour" ] ||
-   [ ! -f "$BASE/active-colour" ]; then
+if [[ ! -f "$BASE/previous-colour" ||
+      ! -f "$BASE/active-colour" ]]; then
     echo "No previous deployment available"
     exit 1
 fi
@@ -43,7 +43,7 @@ for attempt in $(seq 1 15); do
     sleep 2
 done
 
-if [ "$HEALTHY" != true ]; then
+if [[ "$HEALTHY" != true ]]; then
     echo "Previous container is unhealthy"
     exit 1
 fi

@@ -16,7 +16,7 @@ flock -x 9
 
 ACTIVE="none"
 
-if [ -f "$ACTIVE_FILE" ]; then
+if [[ -f "$ACTIVE_FILE" ]]; then
     ACTIVE=$(cat "$ACTIVE_FILE")
 fi
 
@@ -68,7 +68,7 @@ for attempt in $(seq 1 30); do
     sleep 2
 done
 
-if [ "$HEALTHY" != true ]; then
+if [[ "$HEALTHY" != true ]]; then
     echo "New container failed health verification"
     docker logs --tail 50 "$CONTAINER"
     docker rm -f "$CONTAINER"
