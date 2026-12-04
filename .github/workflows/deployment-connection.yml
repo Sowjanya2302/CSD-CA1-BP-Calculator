@@ -1,0 +1,63 @@
+name: Secure Deployment Connection
+
+on:
+  push:
+    branches:
+      - feature/cd-pipeline
+    paths:
+      - '.github/workflows/deployment-connection.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  connection-test:
+    name: Verify Secure EC2 Connection
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+          ping: ${{ secrets.EC2_TAILSCALE_IP }}
+
+      - name: Configure secure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.EC2_SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+          chmod 600 ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Verify EC2 connection
+        env:
+          EC2_USER: ${{ secrets.EC2_SSH_USER }}
+          EC2_HOST: ${{ secrets.EC2_TAILSCALE_IP }}
+        run: |
+          ssh -i ~/.ssh/deploy_key \
+            -o BatchMode=yes \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=30 \
+            "$EC2_USER@$EC2_HOST" \
+            'echo "Secure EC2 connection successful" &&
+             whoami &&
+             docker --version &&
+             nginx -v &&
+             systemctl is-active docker &&
+             systemctl is-active nginx'
+
+      - name: Remove SSH credentials
+        if: always()
+        run: |
+          rm -f ~/.ssh/deploy_key ~/.ssh/known_hosts
