@@ -307,8 +307,8 @@ jobs:
             exit 1
           fi
 
-          PROCESS_UID=$(docker top bp-calculator -eo uid \
-            | awk 'NR==2 {print $1}')
+          PROCESS_UID=$(docker top bp-calculator -eo pid,uid \
+            | awk 'NR==2 {print $2}')
 
           echo "Running process user ID: $PROCESS_UID"
 
