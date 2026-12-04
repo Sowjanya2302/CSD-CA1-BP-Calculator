@@ -15,7 +15,7 @@ RUN dotnet publish BPCalculator/BPCalculator.csproj \
     --no-restore \
     /p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:9.0-noble-chiseled-extra AS runtime
 
 WORKDIR /app
 
@@ -26,6 +26,6 @@ ENV ASPNETCORE_ENVIRONMENT=Production
 
 EXPOSE 8080
 
-USER $APP_UID
+USER 1654
 
 ENTRYPOINT ["dotnet", "BPCalculator.dll"]
