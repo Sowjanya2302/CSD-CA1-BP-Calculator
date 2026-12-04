@@ -1,0 +1,376 @@
+
+name: Continuous Integration
+
+on:
+  push:
+    branches:
+      - master
+      - 'feature/**'
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  UNIT_TEST_FILTER: 'FullyQualifiedName~BloodPressureTests|FullyQualifiedName~BloodPressureModelTests|FullyQualifiedName~ErrorModelTests|FullyQualifiedName~PrivacyModelTests|FullyQualifiedName~ProgramTests|FullyQualifiedName~RazorViewTests|FullyQualifiedName~Constructor_StoresConfiguration|FullyQualifiedName~ConfigureServices_RegistersRazorPages|FullyQualifiedName~MiddlewareUnitTests|FullyQualifiedName~PulsePressureTests|FullyQualifiedName~TelemetryTests'
+
+jobs:
+  build-test:
+    name: Build, Test and Coverage
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v5
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore BPCalculator.sln
+
+      - name: Build and static code analysis
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p AnalysisResults
+
+          dotnet build BPCalculator.sln \
+            --no-restore \
+            -p:EnableNETAnalyzers=true \
+            -p:AnalysisLevel=latest \
+            2>&1 | tee AnalysisResults/code-analysis.txt
+
+      - name: Run all automated tests
+        run: |
+          dotnet test BPCalculator.sln \
+            --no-build \
+            --logger "trx;LogFileName=all-tests.trx" \
+            --results-directory TestResults/AllTests
+
+      - name: Run strict unit tests with coverage
+        run: |
+          dotnet test BPCalculator.sln \
+            --no-build \
+            --settings unit-coverage.runsettings \
+            --filter "$UNIT_TEST_FILTER" \
+            --collect:"XPlat Code Coverage" \
+            --logger "trx;LogFileName=unit-tests.trx" \
+            --results-directory TestResults/UnitCoverage
+
+      - name: Restore reporting tool
+        run: dotnet tool restore
+
+      - name: Generate coverage report
+        run: |
+          dotnet tool run reportgenerator \
+            "-reports:TestResults/UnitCoverage/**/coverage.cobertura.xml" \
+            "-targetdir:CoverageReport" \
+            "-reporttypes:Html;TextSummary;Cobertura"
+
+      - name: Enforce minimum 80 percent line coverage
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse("CoverageReport/Cobertura.xml").getroot()
+
+          covered = int(root.attrib["lines-covered"])
+          total = int(root.attrib["lines-valid"])
+
+          if total == 0:
+              raise SystemExit("No coverable lines found")
+
+          coverage = covered / total * 100
+
+          print(f"Covered lines: {covered}")
+          print(f"Coverable lines: {total}")
+          print(f"Unit line coverage: {coverage:.2f}%")
+
+          if coverage < 80:
+              raise SystemExit("Coverage is below 80%")
+
+          print("Coverage gate passed")
+          PY
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: automated-test-results
+          path: TestResults/
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: unit-coverage-report
+          path: CoverageReport/
+
+      - name: Upload code analysis results
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: code-analysis-results
+          path: AnalysisResults/
+
+  sonarcloud:
+    name: SonarCloud Code Analysis
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install SonarScanner for .NET
+        run: |
+          dotnet tool install --global dotnet-sonarscanner
+
+      - name: Begin SonarCloud analysis
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          dotnet sonarscanner begin \
+            /k:"Sowjanya2302_CSD-CA1-BP-Calculator" \
+            /o:"sowjanya2302" \
+            /d:sonar.host.url="https://sonarcloud.io" \
+            /d:sonar.token="$SONAR_TOKEN" \
+            /d:sonar.cs.opencover.reportsPaths="TestResults/SonarCoverage/**/coverage.opencover.xml" \
+            /d:sonar.cs.vstest.reportsPaths="TestResults/SonarCoverage/*.trx" \
+            /d:sonar.qualitygate.wait=true \
+            /d:sonar.qualitygate.timeout=300
+
+      - name: Build application for SonarCloud
+        run: |
+          dotnet build BPCalculator.sln --no-incremental
+
+      - name: Generate unit coverage for SonarCloud
+        run: |
+          dotnet test BPCalculator.Tests/BPCalculator.Tests.csproj \
+            --no-build \
+            --filter "$UNIT_TEST_FILTER" \
+            --collect:"XPlat Code Coverage" \
+            --logger "trx;LogFileName=sonar-unit-tests.trx" \
+            --results-directory TestResults/SonarCoverage \
+            -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
+
+      - name: Complete SonarCloud analysis and quality gate
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          dotnet sonarscanner end \
+            /d:sonar.token="$SONAR_TOKEN"
+
+      - name: Upload SonarCloud coverage results
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: sonarcloud-coverage-results
+          path: TestResults/SonarCoverage/
+
+  dependency-security:
+    name: Dependency Security Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v5
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore BPCalculator.sln
+
+      - name: Scan NuGet dependencies
+        run: |
+          mkdir -p SecurityResults
+
+          dotnet list BPCalculator.sln package \
+            --vulnerable \
+            --include-transitive \
+            --format json \
+            > SecurityResults/nuget-vulnerabilities.json
+
+          cat SecurityResults/nuget-vulnerabilities.json
+
+      - name: Enforce dependency security gate
+        run: |
+          python3 - <<'PY'
+          import json
+
+          with open("SecurityResults/nuget-vulnerabilities.json") as f:
+              report = json.load(f)
+
+          projects = report.get("projects", [])
+
+          if not projects:
+              raise SystemExit("No projects found in dependency scan")
+
+          findings = []
+
+          for project in projects:
+              for framework in project.get("frameworks", []):
+                  for group in ("topLevelPackages", "transitivePackages"):
+                      for package in framework.get(group, []):
+                          for vuln in package.get("vulnerabilities", []):
+                              severity = vuln.get("severity", "").lower()
+
+                              print(package.get("id"), severity,
+                                    vuln.get("advisoryurl", ""))
+
+                              if severity in ("high", "critical"):
+                                  findings.append(package.get("id"))
+
+          if findings:
+              raise SystemExit(
+                  "High or critical vulnerabilities found: "
+                  + ", ".join(sorted(set(findings)))
+              )
+
+          print("Dependency security gate passed")
+          PY
+
+      - name: Upload dependency security report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: dependency-security-report
+          path: SecurityResults/
+
+  docker-security:
+    name: Docker Build and Security Scan
+    runs-on: ubuntu-latest
+    needs: build-test
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v5
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            -t bp-calculator:${{ github.sha }} .
+
+      - name: Start application container
+        run: |
+          docker run -d \
+            --name bp-calculator \
+            -p 127.0.0.1:8080:8080 \
+            bp-calculator:${{ github.sha }}
+
+      - name: Verify container health
+        run: |
+          for i in $(seq 1 30); do
+            if curl --fail --silent \
+              http://localhost:8080/health; then
+              echo ""
+              echo "Container health check passed"
+              exit 0
+            fi
+            sleep 2
+          done
+
+          docker logs bp-calculator
+          exit 1
+
+      - name: Verify non-root container user
+        run: |
+          USER_ID=$(docker inspect \
+            --format '{{.Config.User}}' bp-calculator)
+
+          echo "Configured container user ID: $USER_ID"
+
+          if [ "$USER_ID" != "1654" ]; then
+            echo "Unexpected container user"
+            exit 1
+          fi
+
+          PROCESS_UID=$(docker top bp-calculator -eo pid,uid \
+            | awk 'NR==2 {print $2}')
+
+          echo "Running process user ID: $PROCESS_UID"
+
+          if [ "$PROCESS_UID" != "1654" ]; then
+            echo "Non-root process verification failed"
+            exit 1
+          fi
+
+          echo "Non-root verification passed"
+
+      - name: Scan container image with Trivy
+        run: |
+          mkdir -p ContainerSecurity
+
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD/ContainerSecurity:/reports" \
+            aquasec/trivy:0.77.0 image \
+            --scanners vuln \
+            --severity HIGH,CRITICAL \
+            --format json \
+            --output /reports/trivy-report.json \
+            --exit-code 1 \
+            bp-calculator:${{ github.sha }}
+
+      - name: Display container vulnerability findings
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = Path("ContainerSecurity/trivy-report.json")
+
+          if not report.exists():
+              print("Trivy report was not generated")
+              raise SystemExit(1)
+
+          data = json.loads(report.read_text())
+          total = 0
+
+          for result in data.get("Results", []):
+              for vuln in result.get("Vulnerabilities", []):
+                  total += 1
+                  print(
+                      vuln.get("Severity"),
+                      vuln.get("VulnerabilityID"),
+                      vuln.get("PkgName"),
+                      "Installed:", vuln.get("InstalledVersion"),
+                      "Fixed:", vuln.get("FixedVersion") or "Not available"
+                  )
+
+          print(f"Total high and critical vulnerabilities: {total}")
+          PY
+
+      - name: Upload container security report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: container-security-report
+          path: ContainerSecurity/
+
+      - name: Remove test container
+        if: always()
+        run: docker rm -f bp-calculator || true
