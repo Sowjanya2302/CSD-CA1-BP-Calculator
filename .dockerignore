@@ -1,0 +1,16 @@
+.git
+.github
+.vscode
+**/bin
+**/obj
+**/TestResults
+**/CoverageReport
+**/.DS_Store
+**/._*
+BPCalculator.Tests
+TestResults
+CoverageReport
+*.tar.gz
+*.log
+.env
+.env.*
