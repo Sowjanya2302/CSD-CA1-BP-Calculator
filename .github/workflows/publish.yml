@@ -336,9 +336,9 @@ jobs:
 
           rm -f ~/.ssh/deploy_key ~/.ssh/known_hosts
 
-            production:
-      - name: Deploy to Production - Blue Green
-      needs:
+  production:
+    name: Deploy to Production - Blue Green
+    needs:
       - publish
       - staging-tests
 
