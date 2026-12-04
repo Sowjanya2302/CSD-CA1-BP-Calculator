@@ -156,6 +156,7 @@ jobs:
             /d:sonar.token="$SONAR_TOKEN" \
             /d:sonar.cs.opencover.reportsPaths="TestResults/SonarCoverage/**/coverage.opencover.xml" \
             /d:sonar.cs.vstest.reportsPaths="TestResults/SonarCoverage/*.trx" \
+            /d:sonar.coverage.exclusions="tests/e2e/**,tests/performance/**" \
             /d:sonar.qualitygate.wait=true \
             /d:sonar.qualitygate.timeout=300
 
