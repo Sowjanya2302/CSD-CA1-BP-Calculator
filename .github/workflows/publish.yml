@@ -16,16 +16,20 @@ permissions:
 jobs:
   publish:
     name: Publish Docker Image
+
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'master'
+      github.event.workflow_run.head_branch == 'master' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout verified source code
         uses: actions/checkout@v5
         with:
+          repository: ${{ github.repository }}
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
 
@@ -34,21 +38,25 @@ jobs:
           echo "IMAGE_NAME=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
 
       - name: Login to GitHub Container Registry
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | \
+          printf '%s' "$GHCR_TOKEN" | \
             docker login ghcr.io \
-            -u "${{ github.actor }}" \
+            -u "$GITHUB_ACTOR" \
             --password-stdin
 
       - name: Build versioned Docker image
+        env:
+          IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
         run: |
-          docker build \
-            -t "$IMAGE_NAME:${{ github.event.workflow_run.head_sha }}" \
-            .
+          docker build -t "$IMAGE_NAME:$IMAGE_TAG" .
 
       - name: Publish Docker image
+        env:
+          IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
         run: |
-          docker push "$IMAGE_NAME:${{ github.event.workflow_run.head_sha }}"
+          docker push "$IMAGE_NAME:$IMAGE_TAG"
 
       - name: Logout from container registry
         if: always()
