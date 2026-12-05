@@ -1,0 +1,15 @@
+[Unit]
+Description=Blood Pressure Calculator Health Monitoring
+After=network-online.target docker.service nginx.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+ExecStart=/bin/bash /opt/bp-calculator/scripts/health-monitor.sh
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
