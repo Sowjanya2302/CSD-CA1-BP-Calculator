@@ -100,21 +100,21 @@ jobs:
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: automated-test-results
           path: TestResults/
 
       - name: Upload coverage report
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: unit-coverage-report
           path: CoverageReport/
 
       - name: Upload code analysis results
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: code-analysis-results
           path: AnalysisResults/
@@ -183,7 +183,7 @@ jobs:
 
       - name: Upload SonarCloud coverage results
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: sonarcloud-coverage-results
           path: TestResults/SonarCoverage/
@@ -255,7 +255,7 @@ jobs:
 
       - name: Upload dependency security report
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: dependency-security-report
           path: SecurityResults/
@@ -367,7 +367,7 @@ jobs:
 
       - name: Upload container security report
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: container-security-report
           path: ContainerSecurity/
