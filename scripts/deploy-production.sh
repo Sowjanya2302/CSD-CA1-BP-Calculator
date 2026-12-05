@@ -115,15 +115,31 @@ sudo ln -sfn "$CONFIG" \
 
 sudo rm -f /etc/nginx/sites-enabled/default
 
-if ! sudo nginx -t || ! sudo systemctl reload nginx; then
+if ! sudo nginx -t; then
     echo "Nginx configuration failed"
     restore_nginx
     exit 1
 fi
 
-if ! curl --fail --silent \
-    http://127.0.0.1/health > /dev/null; then
+if [[ "$ACTIVE" == "none" ]]; then
+    sudo systemctl restart nginx
+else
+    sudo systemctl reload nginx
+fi
 
+PRODUCTION_HEALTHY=false
+
+for attempt in $(seq 1 15); do
+    if curl --fail --silent --max-time 5 \
+        http://127.0.0.1/health > /dev/null; then
+        PRODUCTION_HEALTHY=true
+        break
+    fi
+
+    sleep 2
+done
+
+if [[ "$PRODUCTION_HEALTHY" != true ]]; then
     echo "Production verification failed"
     restore_nginx
     echo "Previous configuration restored"
