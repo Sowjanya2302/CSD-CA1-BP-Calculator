@@ -37,7 +37,7 @@ jobs:
 
     steps:
       - name: Checkout verified source code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: ${{ github.repository }}
           ref: ${{ github.event.workflow_run.head_sha }}
@@ -112,7 +112,7 @@ jobs:
 
     steps:
       - name: Checkout verified source code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: ${{ github.repository }}
           ref: ${{ github.event.workflow_run.head_sha }}
@@ -211,7 +211,7 @@ jobs:
 
     steps:
       - name: Checkout verified source code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: ${{ github.repository }}
           ref: ${{ github.event.workflow_run.head_sha }}
@@ -358,7 +358,7 @@ jobs:
 
     steps:
       - name: Checkout verified source code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: ${{ github.repository }}
           ref: ${{ github.event.workflow_run.head_sha }}
