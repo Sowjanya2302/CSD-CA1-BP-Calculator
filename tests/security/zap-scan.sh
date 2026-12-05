@@ -6,9 +6,10 @@ TARGET="${BASE_URL:-http://127.0.0.1:8081}"
 
 mkdir -p SecurityReports
 
+sudo chown 1000:1000 SecurityReports
+
 docker run --rm \
     --network host \
-    --user "$(id -u):$(id -g)" \
     -v "$PWD/SecurityReports:/zap/wrk:rw" \
     ghcr.io/zaproxy/zaproxy:stable \
     zap-baseline.py \
